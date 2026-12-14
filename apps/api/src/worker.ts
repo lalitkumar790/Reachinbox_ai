@@ -3,10 +3,10 @@ import { connection, emailQueue } from "./queue";
 import { db } from "./db/pool";
 import { sendMail } from "./services/mailer";
 import { indexEmail } from "./services/search";
-import { reserveHourly,reserveSpacing } from "./services/limiter";
+import { reserveHourly,reserveSpacing,shouldNotifyRateLimit } from "./services/limiter";
 import { notifyRateLimit } from "./services/slack";
 import { config } from "./config";
-type Payload={emailId:string;userId:string;senderId:string};
+type Payload={emailId:string;userId:string;senderId:string;hourlyLimit?:number};
 const worker=new Worker<Payload>("email-delivery",async(job:Job<Payload>)=>{
  const {emailId,userId,senderId}=job.data;
  const {rows}=await db.query("SELECT * FROM emails WHERE id=$1",[emailId]); const email=rows[0];
