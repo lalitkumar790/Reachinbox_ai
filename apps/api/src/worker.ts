@@ -1,4 +1,4 @@
-import { Worker, Job } from "bullmq";
+import { Worker, Job, DelayedError } from "bullmq";
 import { connection, emailQueue } from "./queue";
 import { db } from "./db/pool";
 import { sendMail } from "./services/mailer";
@@ -11,10 +11,10 @@ const worker=new Worker<Payload>("email-delivery",async(job:Job<Payload>)=>{
  const {emailId,userId,senderId}=job.data;
  const {rows}=await db.query("SELECT * FROM emails WHERE id=$1",[emailId]); const email=rows[0];
  if(!email||email.status==="sent"||email.status==="failed") return;
- if(new Date(email.scheduled_at).getTime()>Date.now()+1000){await job.moveToDelayed(new Date(email.scheduled_at).getTime(),job.token);return;}
+ if(new Date(email.scheduled_at).getTime()>Date.now()+1000){await job.moveToDelayed(new Date(email.scheduled_at).getTime(),job.token);throw new DelayedError();}
  const quota=await reserveHourly(senderId,emailId,job.data.hourlyLimit);
- if(!quota.allowed){const hour=Math.floor(Date.now()/3600000);if(await shouldNotifyRateLimit(senderId,hour)) await notifyRateLimit(userId,email.sender_id,quota.nextAt).catch(console.error);await job.moveToDelayed(quota.nextAt,job.token);return;}
- if(!await reserveSpacing(senderId)){await job.moveToDelayed(Date.now()+config.minSendIntervalMs,job.token);return;}
+ if(!quota.allowed){const hour=Math.floor(Date.now()/3600000);if(await shouldNotifyRateLimit(senderId,hour)) await notifyRateLimit(userId,email.sender_id,quota.nextAt).catch(console.error);await job.moveToDelayed(quota.nextAt,job.token);throw new DelayedError();}
+ if(!await reserveSpacing(senderId)){await job.moveToDelayed(Date.now()+config.minSendIntervalMs,job.token);throw new DelayedError();}
  await db.query("UPDATE emails SET status='sending' WHERE id=$1 AND status IN ('scheduled','sending')",[emailId]);
  try {
    const result=await sendMail(email.recipient,email.subject,email.body);
