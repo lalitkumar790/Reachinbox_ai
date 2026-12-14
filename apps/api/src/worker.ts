@@ -12,8 +12,8 @@ const worker=new Worker<Payload>("email-delivery",async(job:Job<Payload>)=>{
  const {rows}=await db.query("SELECT * FROM emails WHERE id=$1",[emailId]); const email=rows[0];
  if(!email||email.status==="sent"||email.status==="failed") return;
  if(new Date(email.scheduled_at).getTime()>Date.now()+1000){await job.moveToDelayed(new Date(email.scheduled_at).getTime(),job.token);return;}
- const quota=await reserveHourly(senderId);
- if(!quota.allowed){await notifyRateLimit(userId,email.sender_id,quota.nextAt).catch(console.error);await job.moveToDelayed(quota.nextAt,job.token);return;}
+ const quota=await reserveHourly(senderId,emailId,job.data.hourlyLimit);
+ if(!quota.allowed){const hour=Math.floor(Date.now()/3600000);if(await shouldNotifyRateLimit(senderId,hour)) await notifyRateLimit(userId,email.sender_id,quota.nextAt).catch(console.error);await job.moveToDelayed(quota.nextAt,job.token);return;}
  if(!await reserveSpacing(senderId)){await job.moveToDelayed(Date.now()+config.minSendIntervalMs,job.token);return;}
  await db.query("UPDATE emails SET status='sending' WHERE id=$1 AND status IN ('scheduled','sending')",[emailId]);
  try {
