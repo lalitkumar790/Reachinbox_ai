@@ -42,4 +42,10 @@ A thousand simultaneous schedules are stored in bulk and become independent dela
 SMTP is not exactly-once capable: a process can crash after the SMTP server accepts a message but before PostgreSQL records success. The implementation uses deterministic job IDs, DB state checks and an explicit `sending` lease to minimize duplicates, but true exactly-once delivery requires provider-side idempotency or reconciliation. This limitation is documented rather than hidden.
 
 ## Notes
-Ethereal captures messages and provides preview URLs; it does not deliver to real recipients. OAuth credentials and callback URLs must be configured in the provider consoles. Never commit `.env`.
+Ethereal captures messages and provides preview URLs; it does not deliver to real recipients. OAuth credentials and callback URLs must be configured in the provider consoles. For Slack, enable the `incoming-webhook` OAuth scope and set the callback to `SLACK_REDIRECT_URI`; the dashboard supports connect and disconnect. For Google, add the configured callback URL to an OAuth web client and enable the Google identity scopes. Never commit `.env`.
+
+## Known limitations before production
+- The repository is scaffolded for the assignment and still needs a local dependency install, typecheck, browser QA against the supplied Figma, and a real OAuth/Ethereal/Slack credential demo.
+- SMTP cannot provide strict exactly-once delivery by itself. A crash after provider acceptance but before the database success write can create an ambiguous outcome; provider-side idempotency or reconciliation is required to eliminate that final duplicate window.
+- Configure a stable session store and HTTPS in deployment; review OAuth consent, CSRF, rate limiting, secret rotation, tenant authorization and Bull Board access before production exposure.
+- Ethereal is a test inbox only. The worker logs preview URLs for verification.
