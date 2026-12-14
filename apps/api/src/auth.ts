@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { OAuth2Client } from "google-auth-library";
+import { db } from "./db/pool";
+import { config } from "./config";
+export const authRouter=Router();
+const google=new OAuth2Client(config.googleClientId,config.googleClientSecret,config.googleCallback);
+authRouter.get("/google",(req,res)=>{if(!config.googleClientId)return res.status(503).send("Google OAuth is not configured");res.redirect(google.generateAuthUrl({scope:["openid","email","profile"],state:crypto.randomUUID()}));});
+authRouter.get("/google/callback",async(req,res,next)=>{try{const {tokens}=await google.getToken(String(req.query.code));google.setCredentials(tokens);const ticket=await google.verifyIdToken({idToken:tokens.id_token!,audience:config.googleClientId});const p=ticket.getPayload()!;const id=p.sub;await db.query("INSERT INTO users(id,email,name,avatar) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET email=EXCLUDED.email,name=EXCLUDED.name,avatar=EXCLUDED.avatar",[id,p.email,p.name??p.email,p.picture]);req.session.userId=id;res.redirect(config.webOrigin);}catch(e){next(e)}});
+authRouter.get("/me",async(req,res)=>{if(!req.session.userId)return res.status(401).json({error:"Unauthorized"});const {rows}=await db.query("SELECT id,email,name,avatar FROM users WHERE id=$1",[req.session.userId]);res.json(rows[0]);});
+authRouter.post("/logout",(req,res)=>req.session.destroy(()=>res.status(204).end()));
